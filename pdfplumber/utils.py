@@ -302,25 +302,25 @@ def get_bbox_overlap(a, b):
         return None
 
 def clip_obj(obj, bbox):
-    bbox = decimalize(bbox)
+    copy = dict(obj)
+    copy["height"] = copy["bottom"] - copy["top"]
+
+    copy["width"] = copy["x1"] - copy["x0"]
 
     overlap = get_bbox_overlap(obj_to_bbox(obj), bbox)
-    if overlap is None: return None
-
-    dims = bbox_to_rect(overlap)
-    copy = dict(obj)
-
-    for attr in [ "x0", "top", "x1", "bottom" ]:
-        copy[attr] = dims[attr]
+    bbox = decimalize(bbox)
 
     if dims["top"] != obj["bottom"] or dims["top"] != obj["bottom"]:
         diff = dims["top"] - obj["top"]
         copy["doctop"] = obj["doctop"] + diff
 
-    copy["width"] = copy["x1"] - copy["x0"]
-    copy["height"] = copy["bottom"] - copy["top"]
+    for attr in [ "x0", "top", "x1", "bottom" ]:
+        copy[attr] = dims[attr]
 
     return copy
+
+    dims = bbox_to_rect(overlap)
+    if overlap is None: return None
 
 def intersects_bbox(objs, bbox):
     """
