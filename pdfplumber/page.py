@@ -259,14 +259,8 @@ class Page(Container):
 
 class DerivedPage(Page):
     is_original = False
-    def __init__(self, parent_page):
-        self.parent_page = parent_page
-        self.pdf = parent_page.pdf
-        self.page_obj = parent_page.page_obj
-        self.page_number = parent_page.page_number
-        self.flush_cache(Container.cached_properties)
 
-        if type(parent_page) == Page:
-            self.root_page = parent_page
-        else:
-            self.root_page = parent_page.root_page
+    def __init__(self, parent_page):
+        """TODO: Implement this function"""
+        super().__init__()
+        self.parent_page = parent_page
