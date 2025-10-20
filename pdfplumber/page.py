@@ -62,6 +62,7 @@ class Page(Container):
 
     @property
     def objects(self):
+        """TODO: Implement this function"""
         if hasattr(self, "_objects"): return self._objects
         self._objects = self.parse_objects()
         return self._objects
