@@ -51,10 +51,6 @@ class Page(Container):
         return self.bbox[2] - self.bbox[0]
 
     @property
-    def height(self):
-        return self.bbox[3] - self.bbox[1]
-
-    @property
     def layout(self):
         if hasattr(self, "_layout"): return self._layout
         self._layout = self.pdf.process_page(self.page_obj)
@@ -191,16 +187,6 @@ class Page(Container):
         return utils.extract_text(self.chars,
             x_tolerance=x_tolerance,
             y_tolerance=y_tolerance)
-
-    def extract_words(self,
-        x_tolerance=utils.DEFAULT_X_TOLERANCE,
-        y_tolerance=utils.DEFAULT_Y_TOLERANCE,
-        keep_blank_chars=False):
-
-        return utils.extract_words(self.chars,
-            x_tolerance=x_tolerance,
-            y_tolerance=y_tolerance,
-            keep_blank_chars=keep_blank_chars)
 
     def crop(self, bbox):
         class CroppedPage(DerivedPage):
