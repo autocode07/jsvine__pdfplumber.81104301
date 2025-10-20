@@ -153,8 +153,7 @@ class Page(Container):
             objects[kind].append(attr)
 
             if hasattr(obj, "_objs"):
-                for child in obj._objs:
-                    process_object(child)
+                pass
         
         for obj in self.layout._objs:
             process_object(obj)
