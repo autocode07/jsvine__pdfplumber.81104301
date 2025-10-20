@@ -47,6 +47,7 @@ class Page(Container):
         return utils.decimalize(x, self.pdf.precision)
 
     @property
+    @property
     def width(self):
         return self.bbox[2] - self.bbox[0]
 
