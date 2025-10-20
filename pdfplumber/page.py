@@ -12,59 +12,15 @@ class Page(Container):
     cached_properties = Container.cached_properties + [ "_layout" ]
     is_original = True
 
-    def __init__(self, pdf, page_obj, page_number=None, initial_doctop=0):
-        self.pdf = pdf
-        self.page_obj = page_obj
-        self.page_number = page_number
-        _rotation = self.decimalize(resolve_all(self.page_obj.attrs.get("Rotate", 0)))
-        self.rotation =  _rotation % 360
-        self.page_obj.rotate = self.rotation
-        self.initial_doctop = self.decimalize(initial_doctop)
+    def extract_tables(self, table_settings={}):
+        tables = self.find_tables(table_settings)
 
-        cropbox = page_obj.attrs.get("CropBox")
-        mediabox = page_obj.attrs.get("MediaBox")
+        extract_kwargs = dict((k, table_settings["text_" + k]) for k in [
+            "x_tolerance",
+            "y_tolerance",
+        ] if "text_" + k in table_settings)
 
-        self.cropbox = self.decimalize(resolve_all(cropbox)) if cropbox is not None else None
-        self.mediabox = self.decimalize(resolve_all(mediabox) or self.cropbox)
-        m = self.mediabox
-
-        if self.rotation in [ 90, 270 ]:
-            self.bbox = self.decimalize((
-                min(m[1], m[3]),
-                min(m[0], m[2]),
-                max(m[1], m[3]),
-                max(m[0], m[2]),
-            ))
-        else:
-            self.bbox = self.decimalize((
-                min(m[0], m[2]),
-                min(m[1], m[3]),
-                max(m[0], m[2]),
-                max(m[1], m[3]),
-            ))
-
-    def decimalize(self, x):
-        return utils.decimalize(x, self.pdf.precision)
-
-    @property
-    def width(self):
-        return self.bbox[2] - self.bbox[0]
-
-    @property
-    def height(self):
-        return self.bbox[3] - self.bbox[1]
-
-    @property
-    def layout(self):
-        if hasattr(self, "_layout"): return self._layout
-        self._layout = self.pdf.process_page(self.page_obj)
-        return self._layout
-
-    @property
-    def objects(self):
-        if hasattr(self, "_objects"): return self._objects
-        self._objects = self.parse_objects()
-        return self._objects
+        return [ table.extract(**extract_kwargs) for table in tables ]
 
     def parse_objects(self):
         objects = {}
@@ -161,28 +117,72 @@ class Page(Container):
 
         return objects
 
-    def debug_tablefinder(self, table_settings={}):
-        return TableFinder(self, table_settings)
-
     def find_tables(self, table_settings={}):
         return TableFinder(self, table_settings).tables
 
-    def extract_tables(self, table_settings={}):
-        tables = self.find_tables(table_settings)
+    def debug_tablefinder(self, table_settings={}):
+        return TableFinder(self, table_settings)
 
-        extract_kwargs = dict((k, table_settings["text_" + k]) for k in [
-            "x_tolerance",
-            "y_tolerance",
-        ] if "text_" + k in table_settings)
+    def to_image(self, **conversion_kwargs):
+        """
+        For conversion_kwargs, see http://docs.wand-py.org/en/latest/wand/image.html#wand.image.Image
+        """
+        from .display import PageImage, DEFAULT_RESOLUTION
+        kwargs = dict(conversion_kwargs)
+        if "resolution" not in conversion_kwargs:
+            kwargs["resolution"] = DEFAULT_RESOLUTION
+        return PageImage(self, **kwargs)
 
-        return [ table.extract(**extract_kwargs) for table in tables ]
+    def __init__(self, pdf, page_obj, page_number=None, initial_doctop=0):
+        self.pdf = pdf
+        self.page_obj = page_obj
+        self.page_number = page_number
+        _rotation = self.decimalize(resolve_all(self.page_obj.attrs.get("Rotate", 0)))
+        self.rotation =  _rotation % 360
+        self.page_obj.rotate = self.rotation
+        self.initial_doctop = self.decimalize(initial_doctop)
 
-    def extract_table(self, table_settings={}):
-        tables = self.find_tables(table_settings)
-        # Return the largest table, as measured by number of cells.
-        sorter = lambda x: (-len(x.cells), x.bbox[1], x.bbox[0])
-        largest = list(sorted(tables, key=sorter))[0]
-        return largest.extract()
+        cropbox = page_obj.attrs.get("CropBox")
+        mediabox = page_obj.attrs.get("MediaBox")
+
+        self.cropbox = self.decimalize(resolve_all(cropbox)) if cropbox is not None else None
+        self.mediabox = self.decimalize(resolve_all(mediabox) or self.cropbox)
+        m = self.mediabox
+
+        if self.rotation in [ 90, 270 ]:
+            self.bbox = self.decimalize((
+                min(m[1], m[3]),
+                min(m[0], m[2]),
+                max(m[1], m[3]),
+                max(m[0], m[2]),
+            ))
+        else:
+            self.bbox = self.decimalize((
+                min(m[0], m[2]),
+                min(m[1], m[3]),
+                max(m[0], m[2]),
+                max(m[1], m[3]),
+            ))
+
+    def filter(self, test_function):
+        class FilteredPage(DerivedPage):
+            @property
+            def objects(self):
+                if hasattr(self, "_objects"): return self._objects
+                self._objects = utils.filter_objects(
+                    self.parent_page.objects,
+                    test_function
+                )
+                return self._objects
+        filtered = FilteredPage(self)
+        filtered.bbox = self.bbox
+        return filtered
+
+    @property
+    def layout(self):
+        if hasattr(self, "_layout"): return self._layout
+        self._layout = self.pdf.process_page(self.page_obj)
+        return self._layout
 
     def extract_text(self,
         x_tolerance=utils.DEFAULT_X_TOLERANCE,
@@ -192,15 +192,15 @@ class Page(Container):
             x_tolerance=x_tolerance,
             y_tolerance=y_tolerance)
 
-    def extract_words(self,
-        x_tolerance=utils.DEFAULT_X_TOLERANCE,
-        y_tolerance=utils.DEFAULT_Y_TOLERANCE,
-        keep_blank_chars=False):
+    def decimalize(self, x):
+        return utils.decimalize(x, self.pdf.precision)
 
-        return utils.extract_words(self.chars,
-            x_tolerance=x_tolerance,
-            y_tolerance=y_tolerance,
-            keep_blank_chars=keep_blank_chars)
+    def extract_table(self, table_settings={}):
+        tables = self.find_tables(table_settings)
+        # Return the largest table, as measured by number of cells.
+        sorter = lambda x: (-len(x.cells), x.bbox[1], x.bbox[0])
+        largest = list(sorted(tables, key=sorter))[0]
+        return largest.extract()
 
     def crop(self, bbox):
         class CroppedPage(DerivedPage):
@@ -233,29 +233,29 @@ class Page(Container):
         cropped.bbox = self.decimalize(bbox)
         return cropped
 
-    def filter(self, test_function):
-        class FilteredPage(DerivedPage):
-            @property
-            def objects(self):
-                if hasattr(self, "_objects"): return self._objects
-                self._objects = utils.filter_objects(
-                    self.parent_page.objects,
-                    test_function
-                )
-                return self._objects
-        filtered = FilteredPage(self)
-        filtered.bbox = self.bbox
-        return filtered
+    @property
+    def width(self):
+        return self.bbox[2] - self.bbox[0]
 
-    def to_image(self, **conversion_kwargs):
-        """
-        For conversion_kwargs, see http://docs.wand-py.org/en/latest/wand/image.html#wand.image.Image
-        """
-        from .display import PageImage, DEFAULT_RESOLUTION
-        kwargs = dict(conversion_kwargs)
-        if "resolution" not in conversion_kwargs:
-            kwargs["resolution"] = DEFAULT_RESOLUTION
-        return PageImage(self, **kwargs)
+    @property
+    def height(self):
+        return self.bbox[3] - self.bbox[1]
+
+    @property
+    def objects(self):
+        if hasattr(self, "_objects"): return self._objects
+        self._objects = self.parse_objects()
+        return self._objects
+
+    def extract_words(self,
+        x_tolerance=utils.DEFAULT_X_TOLERANCE,
+        y_tolerance=utils.DEFAULT_Y_TOLERANCE,
+        keep_blank_chars=False):
+
+        return utils.extract_words(self.chars,
+            x_tolerance=x_tolerance,
+            y_tolerance=y_tolerance,
+            keep_blank_chars=keep_blank_chars)
 
 class DerivedPage(Page):
     is_original = False
