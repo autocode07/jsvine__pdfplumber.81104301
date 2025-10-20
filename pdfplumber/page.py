@@ -8,7 +8,7 @@ import re
 lt_pat = re.compile(r"^LT")
 
 
-class Page(Container):
+class Page():
     cached_properties = Container.cached_properties + [ "_layout" ]
     is_original = True
 
@@ -220,7 +220,7 @@ class Page(Container):
         """
         Same as .crop, except only includes objects fully within the bbox
         """
-        class CroppedPage(DerivedPage):
+        class CroppedPage():
             @property
             def objects(self):
                 if hasattr(self, "_objects"): return self._objects
