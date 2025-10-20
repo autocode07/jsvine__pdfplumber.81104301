@@ -75,11 +75,9 @@ class Page(Container):
         pno = self.page_number
 
         def point2coord(pt):
+            """TODO: Implement this function"""
             x, y = pt
-            return (
-                d(x),
-                h - d(y)
-            )
+            return (d(x), d(h - y))
 
         noop = lambda x: x
         str_conv = lambda x: str(x or "")
